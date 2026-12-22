@@ -154,9 +154,13 @@
   .sheet h2 { margin: 0; font-size: 26px; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; }
   .tag { padding: 4px 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; }
-  .src { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 16px; background: var(--surface-2); border: 0; text-align: start; inline-size: 100%; }
+  .src { display: grid; gap: 6px; padding: 10px 12px; border-radius: 16px; background: var(--surface-2); }
   .src.cur { outline: 2px solid var(--herb); }
-  .src b { display: block; }
+  .src-head { display: flex; gap: 10px; align-items: center; }
+  .src-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vid { display: flex; gap: 8px; align-items: center; justify-content: space-between; border: 0; background: none; text-align: start;
+         padding: 8px 10px; border-radius: 12px; inline-size: 100%; font-size: 13.5px; }
+  .vid.on { background: var(--surface); font-weight: 700; }
   .avatar { flex: none; inline-size: 34px; block-size: 34px; border-radius: 50%; background: var(--herb); color: #fff; display: grid; place-items: center; font-weight: 700; }
   .actions { display: flex; gap: 10px; }
   .btn { flex: 1; height: 50px; border-radius: 25px; border: 0; background: var(--herb); color: var(--on-herb); font-weight: 700; display: grid; place-items: center; text-decoration: none; }
@@ -216,6 +220,7 @@ const T = {
   copied:   ["Link copied", "הקישור הועתק"],
   sponsored:["Sponsored?", "ממומן?"], hosted: ["Hosted", "באירוח"],
   creators: [n => `${n} creators recommend`, n => `${n} יוצרים ממליצים`],
+  videos:   [n => `${n} videos`, n => `${n} סרטונים`],
   away:     [d => `${d} away`, d => `${d} ממך`],
   loading:  ["Loading places…", "טוען מקומות…"],
   failed:   ["Could not load the places. Try again in a moment.", "לא הצלחנו לטעון את המקומות. נסו שוב בעוד רגע."],
@@ -491,10 +496,18 @@ function openPlace(p) {
       el("span", { class: "pill", style: `--c:${catOf(p).color}` }, catOf(p).emoji + " " + catOf(p)[S.lang]),
       dishes(p).length ? el("div", {}, el("b", {}, t("order")), el("div", { class: "tags", style: "margin-top:6px" }, ...dishes(p).map(d => el("span", { class: "tag" }, d)))) : null,
       el("b", {}, t("who") + (creators(p).length > 1 ? ` (${creators(p).length})` : "")),
-      ...p.sources.map((s, i) => el("button", { class: "src" + (i === cur ? " cur" : ""), onclick: () => { cur = i; draw(true); } },
-        el("span", { class: "avatar" }, (s.author || "?").trim()[0]?.toUpperCase() || "?"),
-        el("span", { style: "min-width:0;flex:1" }, el("b", {}, s.author, " ", flag(s.paid)),
-          el("span", { class: "muted" }, [network(s.videoUrl), (s.published || "").slice(0, 10)].filter(Boolean).join(" · "))))),
+      // One block per creator, holding all of that creator's videos of the place.
+      ...Object.entries(p.sources.reduce((g, s, i) => ((g[s.author] ||= []).push({ s, i }), g), {})).map(([author, vids]) => {
+        const kinds = [...new Set(vids.map(v => v.s.paid || ""))], common = kinds.length === 1 ? kinds[0] : null;
+        return el("div", { class: "src" + (vids.some(v => v.i === cur) ? " cur" : "") },
+          el("div", { class: "src-head" },
+            el("span", { class: "avatar" }, (author || "?").trim()[0]?.toUpperCase() || "?"),
+            el("b", {}, author), flag(common),
+            vids.length > 1 ? el("span", { class: "muted" }, t("videos", vids.length)) : null),
+          ...vids.map(({ s, i }) => el("button", { class: "vid" + (i === cur ? " on" : ""), onclick: () => { cur = i; draw(true); } },
+            el("span", {}, "▶ " + [network(s.videoUrl), (s.published || "").slice(0, 10)].filter(Boolean).join(" · ")),
+            common === null ? flag(s.paid) : null)));
+      }),
       el("div", { class: "actions" },
         el("a", { class: "btn", href: p.mapsUrl, target: "_blank", rel: "noopener" }, t("navigate")),
         el("button", { class: "btn ghost", onclick: async () => {
