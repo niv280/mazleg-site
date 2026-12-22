@@ -28,18 +28,22 @@
     --ink: #F1E9E3; --muted: #B8AAA0; --line: #3A332E; --shadow: 0 6px 22px rgb(0 0 0 / .5);
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  /* Nothing may be wider than the screen: if anything is, a phone's browser zooms the whole
+     page out to fit it, which leaves an empty band under the map. */
+  html, body { height: 100%; margin: 0; overflow-x: clip; }
   body {
     background: var(--bg); color: var(--ink);
     font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Hebrew", Arial, sans-serif;
-    display: grid; grid-template-rows: auto 1fr; overflow: hidden;
+    display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); overflow: hidden;
+    height: 100dvh;          /* the visible height on phones, where the address bar comes and goes */
   }
   button, input, select { font: inherit; color: inherit; }
   button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--herb); outline-offset: 2px; }
 
   /* ---------- top bar ---------- */
-  header { padding: 10px 14px 8px; background: var(--bg); display: grid; gap: 8px; z-index: 3; }
+  /* minmax(0, 1fr): the row of chips scrolls inside the header instead of stretching it. */
+  header { padding: 10px 14px 8px; background: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; z-index: 3; min-width: 0; }
   .bar { display: flex; align-items: center; gap: 8px; }
   .brand { font: 600 24px/1 "Fraunces", Georgia, serif; color: var(--herb); margin-inline-end: 4px; }
   .search {
@@ -66,7 +70,7 @@
   .chip small { opacity: .75; font-weight: 500; }
 
   /* ---------- map view ---------- */
-  main { position: relative; min-height: 0; }
+  main { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
   #map { position: absolute; inset: 0; }
   .strip {
     position: absolute; inset-inline: 0; bottom: 0; display: flex; gap: 12px; padding: 22px 14px 18px;   /* room for the chosen card to lift */
