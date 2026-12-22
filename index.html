@@ -103,6 +103,17 @@
     display: grid; place-items: center; font-size: calc(var(--s, 28px) * .5); box-shadow: 0 1px 4px rgb(0 0 0 / .35); cursor: pointer;
   }
   .pin.sel { --s: 40px; border-color: #231F1C; }
+  /* "You are here": the blue dot, and the button that brings the map back to it. */
+  .me {
+    inline-size: 18px; block-size: 18px; border-radius: 50%; background: #1A73E8; border: 3px solid #fff;
+    box-shadow: 0 0 0 8px rgb(26 115 232 / .2), 0 1px 4px rgb(0 0 0 / .4);
+  }
+  .locate {
+    position: absolute; inset-inline-end: 14px; bottom: 150px; z-index: 2; inline-size: 48px; block-size: 48px;
+    border-radius: 50%; border: 0; background: var(--surface); color: #1A73E8; box-shadow: var(--shadow);
+    display: grid; place-items: center;
+  }
+  .locate[hidden], body.list .locate { display: none; }
   .empty {
     position: absolute; inset-block-start: 40%; inset-inline: 0; margin: auto; inline-size: fit-content; padding: 12px 18px;
     background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); color: var(--muted); z-index: 2;
@@ -167,6 +178,9 @@
 </header>
 <main>
   <div id="map"></div>
+  <button class="locate" id="locate" aria-label="My location" hidden>
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
   <div class="strip" id="strip"></div>
   <div id="list"></div>
 </main>
@@ -205,6 +219,7 @@ const T = {
   away:     [d => `${d} away`, d => `${d} ממך`],
   loading:  ["Loading places…", "טוען מקומות…"],
   failed:   ["Could not load the places. Try again in a moment.", "לא הצלחנו לטעון את המקומות. נסו שוב בעוד רגע."],
+  nolocation: ["Location is off. Allow it in the browser to see where you are.", "המיקום כבוי. אפשרו אותו בדפדפן כדי לראות איפה אתם."],
   nomap:    ["The map could not be loaded. The list still works.", "לא ניתן לטעון את המפה. הרשימה עדיין עובדת."],
   close:    ["Close", "סגירה"], play: ["Play video", "ניגון הסרטון"],
   app:      ["⬇ Get the Android app", "⬇ להורדת האפליקציה לאנדרואיד"],
@@ -389,6 +404,24 @@ function drawPins() {
   }
 }
 
+/* ---------- you are here ---------- */
+let meMarker;
+function showMe() {
+  if (!map || !S.here) return;
+  if (!meMarker) meMarker = new markerLib.AdvancedMarkerElement({ map, content: el("div", { class: "me" }), zIndex: 100, title: "" });
+  meMarker.position = S.here;
+}
+/** The button: go to where the visitor is; ask for their location if it is not known yet. */
+function locate() {
+  const go = at => { map.panTo(at); if (map.getZoom() < 15) map.setZoom(15); };
+  if (S.here) return go(S.here);
+  if (!navigator.geolocation) return alert(t("nolocation"));
+  navigator.geolocation.getCurrentPosition(pos => {
+    S.here = S.me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    showMe(); go(S.here); refresh();
+  }, () => alert(t("nolocation")), { enableHighAccuracy: true, timeout: 15000 });
+}
+
 /* ---------- cards under the map: the places in view, best first from the map's middle ---------- */
 let stripKey = "";
 function stripPlaces() {
@@ -506,6 +539,7 @@ $("q").addEventListener("input", e => { S.q = e.target.value; refresh(); });
 $("view").addEventListener("click", () => { location.hash = document.body.classList.contains("list") ? "#/" : "#/list"; });
 $("lang").addEventListener("click", () => { S.lang = S.lang === "he" ? "en" : "he"; store("lang", S.lang); markers.forEach(m => m.map = null); markers.clear(); refresh(); if ($("place").open) route(); });
 $("theme").addEventListener("click", () => { S.dark = !S.dark; store("theme", S.dark ? "dark" : "light"); location.reload(); });   // the map takes its colours when created
+$("locate").addEventListener("click", locate);
 addEventListener("hashchange", route);
 
 (async function start() {
@@ -521,13 +555,21 @@ addEventListener("hashchange", route);
     S.places = all.filter(p => p.status === "PUBLISHED" && p.sources?.length && p.lat != null);
     for (const p of S.places) p._q = quality(p);
   } catch { $("list").replaceChildren(el("div", { class: "note" }, t("failed"))); document.body.classList.add("list"); return; }
-  // Where the visitor is, if they allow it: for distances and for opening the map near them.
-  navigator.geolocation?.getCurrentPosition(pos => {
-    S.me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    if (map && km({ lat: TEL_AVIV.lat, lng: TEL_AVIV.lng }, S.me) < 25) { map.panTo(S.me); map.setZoom(14.5); }
-    refresh();
-  }, () => {}, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
-  try { await initMap(); } catch { $("map").replaceChildren(el("div", { class: "note" }, t("nomap"))); }
+  // Where the visitor is, if they allow it: the blue dot, the distances, and opening the
+  // map near them. It keeps following them while the page is open.
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(pos => {
+      const here = { lat: pos.coords.latitude, lng: pos.coords.longitude }, first = !S.me;
+      S.here = here;                                    // the dot follows every reading
+      showMe();
+      if (first || km({ lat: S.me.lat, lng: S.me.lng }, here) > 0.15) {   // re-rank only after a real move
+        S.me = here;
+        if (first && map && km({ lat: TEL_AVIV.lat, lng: TEL_AVIV.lng }, here) < 25) { map.panTo(here); map.setZoom(14.5); }
+        refresh();
+      }
+    }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  }
+  try { await initMap(); $("locate").hidden = false; showMe(); } catch { $("map").replaceChildren(el("div", { class: "note" }, t("nomap"))); }
   route();
   if (map) { drawPins(); renderStrip(false); }
 })();
