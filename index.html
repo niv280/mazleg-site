@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mazleg – where food creators eat in Tel Aviv</title>
+<meta name="description" content="A map of places to eat in Tel Aviv that food creators recommended, each with the video. Free, no sign-up.">
+<meta property="og:title" content="Mazleg – where food creators eat in Tel Aviv">
+<meta property="og:description" content="Places to eat in Tel Aviv recommended by food creators, on a map, each with the video.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#1F5F4A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+  /* Mazleg on the web. One file, no build step. Colours match the Android app. */
+  :root {
+    color-scheme: light;
+    --herb: #1F5F4A; --tomato: #FF7A52;
+    --bg: #FFF8F3; --surface: #FFFFFF; --surface-2: #F4EAE2;
+    --ink: #231F1C; --muted: #75675D; --line: #EADFD7;
+    --on-herb: #FFFFFF; --shadow: 0 6px 22px rgb(35 31 28 / .14);
+    --radius: 20px;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --herb: #3FA37F; --bg: #141210; --surface: #1E1B19; --surface-2: #302A26;
+    --ink: #F1E9E3; --muted: #B8AAA0; --line: #3A332E; --shadow: 0 6px 22px rgb(0 0 0 / .5);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Hebrew", Arial, sans-serif;
+    display: grid; grid-template-rows: auto 1fr; overflow: hidden;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--herb); outline-offset: 2px; }
+
+  /* ---------- top bar ---------- */
+  header { padding: 10px 14px 8px; background: var(--bg); display: grid; gap: 8px; z-index: 3; }
+  .bar { display: flex; align-items: center; gap: 8px; }
+  .brand { font: 600 24px/1 "Fraunces", Georgia, serif; color: var(--herb); margin-inline-end: 4px; }
+  .search {
+    flex: 1; min-width: 0; height: 44px; border-radius: 22px; border: 1px solid var(--line);
+    background: var(--surface); padding: 0 16px; box-shadow: var(--shadow);
+  }
+  .icon-btn {
+    height: 44px; min-width: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid var(--line);
+    background: var(--surface); font-weight: 600;
+  }
+  .icon-btn[aria-pressed="true"] { background: var(--herb); color: var(--on-herb); border-color: var(--herb); }
+  .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line);
+    background: var(--surface); white-space: nowrap; font-weight: 600; font-size: 13px;
+  }
+  .chip[aria-pressed="true"] { background: var(--c, var(--herb)); color: #fff; border-color: transparent; }
+  .chip small { opacity: .75; font-weight: 500; }
+
+  /* ---------- map view ---------- */
+  main { position: relative; min-height: 0; }
+  #map { position: absolute; inset: 0; }
+  .strip {
+    position: absolute; inset-inline: 0; bottom: 0; display: flex; gap: 12px; padding: 12px 14px 16px;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; z-index: 2;
+  }
+  .strip::-webkit-scrollbar { display: none; }
+  .card {
+    flex: none; inline-size: min(300px, 82vw); scroll-snap-align: start; display: flex; gap: 12px; padding: 10px;
+    background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); border: 2px solid transparent;
+    text-align: start; animation: sweep .22s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .card.sel { border-color: var(--herb); }
+  @keyframes sweep { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 40px)) scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+  .thumb {
+    flex: none; inline-size: 92px; block-size: 92px; border-radius: 14px; object-fit: cover; background: var(--surface-2);
+    display: grid; place-items: center; font-size: 34px; color: #fff;
+  }
+  .card h3 { margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .meta { color: var(--herb); font-size: 12.5px; font-weight: 600; }
+  .card .dishes { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .who { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  .card > div { min-width: 0; flex: 1; }
+  .flag { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: var(--surface-2); color: var(--muted); }
+  .flag.sp { background: #FFE08A; color: #5A4300; }
+  .pin {
+    inline-size: var(--s, 28px); block-size: var(--s, 28px); border-radius: 50%; background: var(--c); border: 2px solid #fff;
+    display: grid; place-items: center; font-size: calc(var(--s, 28px) * .5); box-shadow: 0 1px 4px rgb(0 0 0 / .35); cursor: pointer;
+  }
+  .pin.sel { --s: 40px; border-color: #231F1C; }
+  .empty {
+    position: absolute; inset-block-start: 40%; inset-inline: 0; margin: auto; inline-size: fit-content; padding: 12px 18px;
+    background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); color: var(--muted); z-index: 2;
+  }
+
+  /* ---------- list view ---------- */
+  #list { position: absolute; inset: 0; overflow-y: auto; padding: 4px 14px 28px; display: none; }
+  body.list #list { display: block; }
+  body.list #map, body.list .strip { display: none; }
+  .list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; color: var(--muted); }
+  .list-head select { height: 38px; border-radius: 19px; border: 1px solid var(--line); background: var(--surface); padding: 0 12px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+  .tile { background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); overflow: hidden; text-align: start; border: 0; padding: 0; }
+  .tile .pic { aspect-ratio: 16 / 9; inline-size: 100%; object-fit: cover; background: var(--surface-2); display: grid; place-items: center; font-size: 48px; }
+  .tile .body { padding: 14px 16px 16px; display: grid; gap: 6px; }
+  .tile h3 { margin: 0; font-size: 19px; }
+  .pill { justify-self: start; padding: 3px 12px; border-radius: 12px; background: var(--c, var(--surface-2)); color: #fff; font-size: 12.5px; font-weight: 600; }
+  .muted { color: var(--muted); font-size: 13px; }
+
+  /* ---------- place page ---------- */
+  dialog {
+    border: 0; padding: 0; background: var(--surface); color: var(--ink); inline-size: min(100%, 560px); max-block-size: 92dvh;
+    border-radius: 28px 28px 0 0; margin: auto auto 0; box-shadow: var(--shadow); overflow: auto;
+  }
+  @media (min-width: 720px) { dialog { border-radius: 28px; margin: auto; } }
+  dialog::backdrop { background: rgb(0 0 0 / .45); }
+  .sheet { padding: 12px 20px 28px; display: grid; gap: 12px; }
+  .sheet-top { display: flex; justify-content: flex-end; }
+  .close { border: 0; background: none; font-size: 22px; inline-size: 40px; block-size: 40px; border-radius: 50%; }
+  .player { aspect-ratio: 16 / 9; inline-size: 100%; border: 0; border-radius: 20px; background: #000; display: block; }
+  .player.tall { aspect-ratio: 3 / 4; }
+  .poster { position: relative; border: 0; padding: 0; border-radius: 20px; overflow: hidden; background: #000; inline-size: 100%; }
+  .poster img, .poster .ph { aspect-ratio: 16 / 9; inline-size: 100%; object-fit: cover; display: grid; place-items: center; font-size: 56px; }
+  .poster::after {
+    content: "▶"; position: absolute; inset: 0; margin: auto; inline-size: 64px; block-size: 64px; border-radius: 50%;
+    background: var(--tomato); color: #fff; display: grid; place-items: center; font-size: 24px;
+  }
+  .sheet h2 { margin: 0; font-size: 26px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { padding: 4px 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; }
+  .src { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 16px; background: var(--surface-2); border: 0; text-align: start; inline-size: 100%; }
+  .src.cur { outline: 2px solid var(--herb); }
+  .src b { display: block; }
+  .avatar { flex: none; inline-size: 34px; block-size: 34px; border-radius: 50%; background: var(--herb); color: #fff; display: grid; place-items: center; font-weight: 700; }
+  .actions { display: flex; gap: 10px; }
+  .btn { flex: 1; height: 50px; border-radius: 25px; border: 0; background: var(--herb); color: var(--on-herb); font-weight: 700; display: grid; place-items: center; text-decoration: none; }
+  .btn.ghost { flex: none; padding: 0 20px; background: none; border: 1px solid var(--line); color: var(--ink); }
+  .note { padding: 40px 20px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <span class="brand">Mazleg</span>
+    <input class="search" id="q" type="search" autocomplete="off">
+    <button class="icon-btn" id="view" aria-pressed="false"></button>
+    <button class="icon-btn" id="lang"></button>
+    <button class="icon-btn" id="theme" aria-label="Dark mode">◐</button>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+  <div id="map"></div>
+  <div class="strip" id="strip"></div>
+  <div id="list"></div>
+</main>
+<dialog id="place"></dialog>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+/* ============================================================================================
+   Mazleg web app. It reads the same places.json the Android app reads (only published places
+   are in the copy served here) and shows it as a map with cards, a list, and a page per place.
+   Everything from the data file is put on the page as text (never as HTML).
+   ============================================================================================ */
+const CFG = window.MAZLEG || {};
+const TEL_AVIV = { lat: 32.0753, lng: 34.7748 };
+
+const CATEGORIES = {
+  fine_dining:   { en: "Fine dining",       he: "פיין דיינינג", emoji: "🍽️", color: "#6B4BA3" },
+  casual:        { en: "Restaurants",       he: "מסעדות",       emoji: "🍴", color: "#1F5F4A" },
+  street_food:   { en: "Street food",       he: "אוכל רחוב",    emoji: "🌯", color: "#E2582F" },
+  wine_bar:      { en: "Wine bars",         he: "ברי יין",      emoji: "🍷", color: "#8C1D40" },
+  coffee_pastry: { en: "Coffee & pastries", he: "קפה ומאפים",   emoji: "☕", color: "#9A6B3F" },
+};
+const T = {
+  search:   ["Search a place, dish or creator", "חיפוש מקום, מנה או יוצר"],
+  list:     ["List", "רשימה"], map: ["Map", "מפה"],
+  places:   [n => `${n} places`, n => `${n} מקומות`],
+  none:     ["No matching places", "לא נמצאו מקומות מתאימים"],
+  recommended: ["Recommended", "מומלצים"], nearest: ["Nearest to me", "הכי קרוב אליי"],
+  newest:   ["Newest first", "חדשים קודם"], name: ["By name", "לפי שם"],
+  order:    ["What to order", "מה להזמין"], who: ["Recommended by", "מי המליץ"],
+  navigate: ["Navigate with Google Maps", "ניווט ב-Google Maps"], share: ["Share", "שיתוף"],
+  copied:   ["Link copied", "הקישור הועתק"],
+  sponsored:["Sponsored?", "ממומן?"], hosted: ["Hosted", "באירוח"],
+  creators: [n => `${n} creators recommend`, n => `${n} יוצרים ממליצים`],
+  away:     [d => `${d} away`, d => `${d} ממך`],
+  loading:  ["Loading places…", "טוען מקומות…"],
+  failed:   ["Could not load the places. Try again in a moment.", "לא הצלחנו לטעון את המקומות. נסו שוב בעוד רגע."],
+  nomap:    ["The map could not be loaded. The list still works.", "לא ניתן לטעון את המפה. הרשימה עדיין עובדת."],
+  close:    ["Close", "סגירה"], play: ["Play video", "ניגון הסרטון"],
+};
+
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+const S = {
+  lang: store("lang") === "he" ? "he" : "en",
+  dark: store("theme") === "dark",
+  places: [], q: "", cats: new Set(), nets: new Set(), sort: "recommended",
+  me: null, sel: null, bounds: null, centre: null, dir: 1, view: "map",
+};
+const t = (key, arg) => { const v = T[key][S.lang === "he" ? 1 : 0]; return typeof v === "function" ? v(arg) : v; };
+const $ = id => document.getElementById(id);
+
+/** Builds an element. Text always goes in as text, so nothing from the data can act as HTML. */
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "style") e.setAttribute("style", v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid);
+  return e;
+}
+
+/* ---------- the data's own helpers ---------- */
+const nameOf  = p => S.lang === "he" ? p.name : (p.nameEn || p.name);
+const addrOf  = p => S.lang === "he" ? (p.address || "") : (p.addressEn || p.address || "");
+const dishes  = p => S.lang !== "he" && p.dishesEn && p.dishesEn.length === p.dishes.length ? p.dishesEn : p.dishes;
+const catOf   = p => CATEGORIES[p.category] || CATEGORIES.casual;
+const network = url => /youtu/.test(url) ? "YouTube" : /tiktok/.test(url) ? "TikTok" : /instagram/.test(url) ? "Instagram" : "Link";
+const ytId    = url => (url.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/) || [])[1];
+const thumbOf = s => ytId(s.videoUrl) ? `https://i.ytimg.com/vi/${ytId(s.videoUrl)}/hqdefault.jpg` : (s.thumb || null);
+const creators = p => [...new Set(p.sources.map(s => s.author))];
+const allPaid = (p, kind) => p.sources.length && p.sources.every(s => kind ? s.paid === kind : s.paid);
+
+function embedUrl(s) {
+  const y = ytId(s.videoUrl);
+  if (y) return `https://www.youtube.com/embed/${y}?start=${s.startSec || 0}&autoplay=1&playsinline=1&rel=0`;
+  const tk = (s.videoUrl.match(/tiktok\.com\/.*?\/video\/(\d+)/) || [])[1];
+  if (tk) return `https://www.tiktok.com/player/v1/${tk}?autoplay=1&music_info=1&description=1`;
+  const ig = (s.videoUrl.match(/instagram\.com\/(?:reel|p|tv)\/([\w-]+)/) || [])[1];
+  if (ig) return `https://www.instagram.com/p/${ig}/embed/`;
+  return null;
+}
+
+/* ---------- ranking: the same formula as the Android app (Ranking.kt) ---------- */
+const days = d => d ? Math.max(0, (Date.now() - Date.parse(d)) / 864e5) : null;
+const popularity = f => f == null ? 0.5 : 0.3 + 0.7 * Math.min(1, Math.max(0, (Math.log10(Math.max(f, 1)) - 3) / 2));
+const freshness  = d => d == null ? 0.25 : Math.max(0.05, 0.5 ** (d / 90));
+function quality(p) {
+  const by = new Map();
+  for (const s of p.sources) by.set(s.author, [...(by.get(s.author) || []), s]);
+  const votes = [...by.values()].map(v => {
+    const followers = Math.max(...v.map(s => s.followers ?? -1));
+    const ages = v.map(s => days(s.published)).filter(x => x != null);
+    const trust = Math.max(...v.map(s => s.paid === "sponsored" ? 0.5 : s.paid === "hosted" ? 0.8 : 1));
+    return popularity(followers < 0 ? null : followers) * freshness(ages.length ? Math.min(...ages) : null)
+      * (1 + 0.10 * Math.min(v.length - 1, 2)) * trust;
+  }).sort((a, b) => b - a);
+  return 1 - Math.exp(-votes.reduce((sum, v, i) => sum + v * 0.75 ** i, 0) / 0.9);
+}
+function km(p, from) {
+  const r = x => x * Math.PI / 180, dLat = r(p.lat - from.lat), dLng = r(p.lng - from.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(from.lat)) * Math.cos(r(p.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+const scoreFrom = (p, from) => from ? 0.6 * p._q + 0.4 / (1 + km(p, from) / 2) : p._q;
+const newest = p => Math.min(...p.sources.map(s => days(s.published) ?? 1e9));
+const fmtKm = d => d < 1 ? `${Math.round(d * 100) * 10} ${S.lang === "he" ? "מ׳" : "m"}` : `${d.toFixed(1)} ${S.lang === "he" ? "ק״מ" : "km"}`;
+/** No more than two places in a row from the same creator. */
+function mix(list) {
+  const rest = [...list], out = [], voice = p => p.sources[0]?.author;
+  while (rest.length) {
+    const n = out.length, rep = n >= 2 && voice(out[n - 1]) === voice(out[n - 2]) ? voice(out[n - 1]) : null;
+    const i = rep == null ? 0 : Math.max(0, rest.findIndex(p => voice(p) !== rep));
+    out.push(rest.splice(i, 1)[0]);
+  }
+  return out;
+}
+
+/** Places matching the search and the chips, in the chosen order, judged from `from`. */
+function visible(from = S.me) {
+  const q = S.q.trim().toLowerCase();
+  const hit = p => !q || [p.name, p.nameEn, p.address, p.addressEn, ...p.dishes, ...(p.dishesEn || []), ...p.sources.map(s => s.author)]
+    .some(x => x && x.toLowerCase().includes(q));
+  const list = S.places.filter(p => hit(p)
+    && (!S.cats.size || S.cats.has(p.category))
+    && (!S.nets.size || p.sources.some(s => S.nets.has(network(s.videoUrl)))));
+  if (S.sort === "name") return list.sort((a, b) => nameOf(a).localeCompare(nameOf(b), S.lang));
+  if (S.sort === "newest") return list.sort((a, b) => newest(a) - newest(b));
+  if (S.sort === "nearest" && from) return list.sort((a, b) => km(a, from) - km(b, from));
+  return mix(list.sort((a, b) => scoreFrom(b, from) - scoreFrom(a, from)));
+}
+
+/* ---------- pictures ---------- */
+function picture(p, cls, prefer) {
+  const s = (prefer && thumbOf(prefer) ? prefer : null) || p.sources.find(thumbOf);
+  const tile = () => el("div", { class: cls, style: `background:${catOf(p).color}` }, catOf(p).emoji);
+  if (!s) return tile();
+  const img = el("img", { class: cls, src: thumbOf(s), alt: "", loading: "lazy", referrerpolicy: "no-referrer" });
+  img.addEventListener("error", () => img.replaceWith(tile()), { once: true });   // expired preview link
+  return img;
+}
+const flag = kind => kind === "sponsored" ? el("span", { class: "flag sp" }, t("sponsored"))
+  : kind === "hosted" ? el("span", { class: "flag" }, t("hosted")) : null;
+const cardFlag = p => allPaid(p) ? flag(allPaid(p, "sponsored") ? "sponsored" : "hosted") : null;
+const whoLine = p => creators(p).length === 1 ? creators(p)[0] : t("creators", creators(p).length);
+
+/* ---------- chips, header ---------- */
+function renderChrome() {
+  document.documentElement.lang = S.lang;
+  document.documentElement.dir = S.lang === "he" ? "rtl" : "ltr";
+  document.documentElement.dataset.theme = S.dark ? "dark" : "light";
+  $("q").placeholder = t("search");
+  $("lang").textContent = S.lang === "he" ? "EN" : "עב";
+  const list = document.body.classList.contains("list");
+  $("view").textContent = list ? t("map") : t("list");
+  $("theme").setAttribute("aria-pressed", S.dark);
+  const chips = $("chips");
+  chips.replaceChildren();
+  for (const [key, c] of Object.entries(CATEGORIES)) {
+    chips.append(el("button", { class: "chip", style: `--c:${c.color}`, "aria-pressed": String(S.cats.has(key)),
+      onclick: () => { S.cats.has(key) ? S.cats.delete(key) : S.cats.add(key); refresh(); } }, `${c.emoji} ${c[S.lang]}`));
+  }
+  const counts = {};
+  for (const p of S.places) for (const n of new Set(p.sources.map(s => network(s.videoUrl)))) counts[n] = (counts[n] || 0) + 1;
+  for (const n of ["Instagram", "YouTube", "TikTok"]) {
+    if (!counts[n]) continue;
+    chips.append(el("button", { class: "chip", "aria-pressed": String(S.nets.has(n)),
+      onclick: () => { S.nets.has(n) ? S.nets.delete(n) : S.nets.add(n); refresh(); } }, n + " ", el("small", {}, counts[n])));
+  }
+}
+
+/* ---------- map ---------- */
+let map, markerLib, markers = new Map();
+async function initMap() {
+  if (!CFG.mapsKey) throw new Error("no key");
+  // Google's own loader: brings in only the parts of the Maps library that are asked for.
+  (g => { let h, a, k, p = "The Google Maps JavaScript API", c = "google", l = "importLibrary", q = "__ib__", m = document, b = window; b = b[c] || (b[c] = {}); const d = b.maps || (b.maps = {}), r = new Set, e = new URLSearchParams, u = () => h || (h = new Promise(async (f, n) => { a = m.createElement("script"); e.set("libraries", [...r] + ""); for (k in g) e.set(k.replace(/[A-Z]/g, t => "_" + t[0].toLowerCase()), g[k]); e.set("callback", c + ".maps." + q); a.src = `https://maps.${c}apis.com/maps/api/js?` + e; d[q] = f; a.onerror = () => h = n(Error(p + " could not load.")); a.nonce = m.querySelector("script[nonce]")?.nonce || ""; m.head.append(a); })); d[l] ? console.warn(p + " only loads once. Ignoring:", g) : d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)); })({ key: CFG.mapsKey, v: "weekly", language: S.lang === "he" ? "he" : "en", region: "IL" });
+  const { Map: GMap } = await google.maps.importLibrary("maps");
+  markerLib = await google.maps.importLibrary("marker");
+  const scheme = google.maps.ColorScheme || { DARK: "DARK", LIGHT: "LIGHT" };
+  map = new GMap($("map"), {
+    center: S.me && km({ lat: TEL_AVIV.lat, lng: TEL_AVIV.lng }, S.me) < 25 ? S.me : TEL_AVIV,
+    zoom: S.me ? 14.5 : 13, mapId: CFG.mapId || "DEMO_MAP_ID",
+    colorScheme: S.dark ? scheme.DARK : scheme.LIGHT,
+    disableDefaultUI: true, zoomControl: matchMedia("(pointer: fine)").matches, gestureHandling: "greedy", clickableIcons: false,
+  });
+  map.addListener("idle", () => {
+    const c = map.getCenter().toJSON();
+    if (S.centre && c.lng !== S.centre.lng) S.dir = c.lng > S.centre.lng ? 1 : -1;   // which way the cards sweep in
+    S.centre = c; S.bounds = map.getBounds();
+    drawPins(); renderStrip();
+  });
+  map.addListener("click", () => { S.sel = null; drawPins(); renderStrip(false); });
+}
+function drawPins() {
+  if (!map) return;
+  const shown = new Set(visible().map(p => p.id));
+  const zoom = map.getZoom(), size = zoom < 12.5 ? 12 : zoom < 14.5 ? 22 : 28;
+  for (const p of S.places) {
+    let m = markers.get(p.id);
+    if (!shown.has(p.id)) { if (m) m.map = null; continue; }
+    if (!m) {
+      const pin = el("div", { class: "pin", style: `--c:${catOf(p).color}` });
+      m = new markerLib.AdvancedMarkerElement({ position: { lat: p.lat, lng: p.lng }, content: pin, title: nameOf(p), gmpClickable: true });
+      m.addEventListener("gmp-click", () => { S.sel = p.id; drawPins(); renderStrip(false); scrollToCard(p.id); });
+      markers.set(p.id, m);
+    }
+    m.map = map;
+    const pin = m.content, sel = p.id === S.sel;
+    pin.classList.toggle("sel", sel);
+    pin.style.setProperty("--s", sel ? "40px" : size + "px");
+    pin.textContent = size > 12 || sel ? catOf(p).emoji : "";
+    m.zIndex = sel ? 10 : 1;
+  }
+}
+
+/* ---------- cards under the map: the places in view, best first from the map's middle ---------- */
+let stripKey = "";
+function stripPlaces() {
+  const all = visible(S.centre || S.me);
+  if (!S.bounds) return all.slice(0, 40);
+  const inView = all.filter(p => S.bounds.contains({ lat: p.lat, lng: p.lng }));
+  return (inView.length ? inView : [...all].sort((a, b) => km(a, S.centre) - km(b, S.centre))).slice(0, 40);
+}
+function renderStrip(animate = true) {
+  const strip = $("strip"), list = stripPlaces(), key = list.map(p => p.id).join("|") + S.lang;
+  document.querySelector(".empty")?.remove();
+  if (!list.length && S.places.length) $("map").after(el("div", { class: "empty" }, t("none")));
+  if (key === stripKey) {                       // same cards: only the selection may have changed
+    for (const c of strip.children) c.classList.toggle("sel", c.dataset.id === S.sel);
+    return;
+  }
+  stripKey = key;
+  strip.style.setProperty("--dir", animate ? S.dir * (S.lang === "he" ? -1 : 1) : 0);
+  strip.replaceChildren(...list.map(p => el("button", { class: "card" + (p.id === S.sel ? " sel" : ""), "data-id": p.id,
+      onclick: () => { S.sel = p.id; map?.panTo({ lat: p.lat, lng: p.lng }); location.hash = "#/place/" + p.id; } },
+    picture(p, "thumb"),
+    el("div", {},
+      el("h3", {}, nameOf(p)),
+      el("div", { class: "meta" }, [catOf(p).emoji + " " + catOf(p)[S.lang], S.me ? fmtKm(km(p, S.me)) : null].filter(Boolean).join(" · ")),
+      el("div", { class: "dishes" }, dishes(p).slice(0, 2).join(" · ")),
+      el("div", { class: "who" }, el("span", {}, whoLine(p)), cardFlag(p))))));
+  const at = S.sel && strip.querySelector(`[data-id="${CSS.escape(S.sel)}"]`);
+  strip.scrollTo({ left: at ? at.offsetLeft - 14 : 0, behavior: "instant" });
+}
+const scrollToCard = id => $("strip").querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+
+/* ---------- list ---------- */
+function renderList() {
+  const list = visible(), box = $("list");
+  const sort = el("select", { "aria-label": t("recommended"), onchange: e => { S.sort = e.target.value; refresh(); } },
+    ...["recommended", "nearest", "newest", "name"].map(k => el("option", { value: k, selected: S.sort === k }, t(k))));
+  box.replaceChildren(
+    el("div", { class: "list-head" }, el("span", {}, t("places", list.length)), sort),
+    list.length ? el("div", { class: "grid" }, ...list.map(p => el("button", { class: "tile", onclick: () => location.hash = "#/place/" + p.id },
+      picture(p, "pic"),
+      el("div", { class: "body" },
+        el("h3", {}, nameOf(p)),
+        el("div", { class: "muted" }, [addrOf(p), S.me ? fmtKm(km(p, S.me)) : null].filter(Boolean).join(" · ")),
+        el("span", { class: "pill", style: `--c:${catOf(p).color}` }, catOf(p).emoji + " " + catOf(p)[S.lang]),
+        el("div", { class: "muted" }, dishes(p).slice(0, 3).join(" · ")),
+        el("div", { class: "who muted" }, el("span", {}, whoLine(p)), " ", cardFlag(p))))))
+      : el("div", { class: "note" }, t("none")));
+}
+
+/* ---------- a place's page ---------- */
+function openPlace(p) {
+  const dlg = $("place");
+  let cur = 0;
+  const draw = playing => {
+    const s = p.sources[cur], url = embedUrl(s), tall = !ytId(s.videoUrl);
+    const video = playing && url
+      ? el("iframe", { class: "player" + (tall ? " tall" : ""), src: url, allow: "autoplay; encrypted-media; picture-in-picture; fullscreen",
+          allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin", title: nameOf(p) })
+      : el("button", { class: "poster", "aria-label": t("play"), onclick: () => url ? draw(true) : open(s.videoUrl, "_blank", "noopener") },
+          picture(p, "ph", s));
+    dlg.replaceChildren(el("div", { class: "sheet" },
+      el("div", { class: "sheet-top" }, el("button", { class: "close", "aria-label": t("close"), onclick: leavePlace }, "✕")),
+      video,
+      el("h2", {}, nameOf(p)),
+      el("div", { class: "muted" }, ["📍 " + addrOf(p), S.me ? t("away", fmtKm(km(p, S.me))) : null].filter(Boolean).join(" · ")),
+      el("span", { class: "pill", style: `--c:${catOf(p).color}` }, catOf(p).emoji + " " + catOf(p)[S.lang]),
+      dishes(p).length ? el("div", {}, el("b", {}, t("order")), el("div", { class: "tags", style: "margin-top:6px" }, ...dishes(p).map(d => el("span", { class: "tag" }, d)))) : null,
+      el("b", {}, t("who") + (creators(p).length > 1 ? ` (${creators(p).length})` : "")),
+      ...p.sources.map((s, i) => el("button", { class: "src" + (i === cur ? " cur" : ""), onclick: () => { cur = i; draw(true); } },
+        el("span", { class: "avatar" }, (s.author || "?").trim()[0]?.toUpperCase() || "?"),
+        el("span", { style: "min-width:0;flex:1" }, el("b", {}, s.author, " ", flag(s.paid)),
+          el("span", { class: "muted" }, [network(s.videoUrl), (s.published || "").slice(0, 10)].filter(Boolean).join(" · "))))),
+      el("div", { class: "actions" },
+        el("a", { class: "btn", href: p.mapsUrl, target: "_blank", rel: "noopener" }, t("navigate")),
+        el("button", { class: "btn ghost", onclick: async () => {
+          const data = { title: nameOf(p) + " – Mazleg", url: location.href };
+          if (navigator.share) { try { await navigator.share(data); } catch { /* cancelled */ } }
+          else { await navigator.clipboard?.writeText(location.href); alert(t("copied")); }
+        } }, t("share")))));
+  };
+  draw(false);
+  document.title = nameOf(p) + " – Mazleg";
+  if (!dlg.open) dlg.showModal();
+}
+/** Back to the map or the list. Replaces the address, so someone who arrived on a place's
+    link (from WhatsApp, say) stays on the site and is not sent back out of it. */
+function leavePlace() {
+  history.replaceState(null, "", S.view === "list" ? "#/list" : "#/");
+  route();
+}
+$("place").addEventListener("close", () => {            // Esc or the backdrop: leave the place's address too
+  $("place").replaceChildren();                         // stops the video
+  document.title = "Mazleg";
+  if (location.hash.startsWith("#/place/")) leavePlace();
+});
+$("place").addEventListener("click", e => { if (e.target === $("place")) $("place").close(); });
+
+/* ---------- routing: #/place/<id> opens a place, #/list is the list ---------- */
+function route() {
+  const m = location.hash.match(/^#\/place\/(.+)$/);
+  const p = m && S.places.find(x => x.id === decodeURIComponent(m[1]));
+  if (p) { S.sel = p.id; openPlace(p); }
+  else if ($("place").open) $("place").close();
+  if (location.hash === "#/list") S.view = "list";
+  else if (!m) S.view = "map";
+  document.body.classList.toggle("list", S.view === "list" || !map);
+  renderChrome();
+  if (document.body.classList.contains("list")) renderList();
+}
+function refresh() { renderChrome(); drawPins(); stripKey = ""; renderStrip(false); if (document.body.classList.contains("list")) renderList(); }
+
+/* ---------- start ---------- */
+$("q").addEventListener("input", e => { S.q = e.target.value; refresh(); });
+$("view").addEventListener("click", () => { location.hash = document.body.classList.contains("list") ? "#/" : "#/list"; });
+$("lang").addEventListener("click", () => { S.lang = S.lang === "he" ? "en" : "he"; store("lang", S.lang); markers.forEach(m => m.map = null); markers.clear(); refresh(); if ($("place").open) route(); });
+$("theme").addEventListener("click", () => { S.dark = !S.dark; store("theme", S.dark ? "dark" : "light"); location.reload(); });   // the map takes its colours when created
+addEventListener("hashchange", route);
+
+(async function start() {
+  renderChrome();
+  $("list").replaceChildren(el("div", { class: "note" }, t("loading")));
+  try {
+    const all = await (await fetch(CFG.data || "places.json", { cache: "no-cache" })).json();
+    S.places = all.filter(p => p.status === "PUBLISHED" && p.sources?.length && p.lat != null);
+    for (const p of S.places) p._q = quality(p);
+  } catch { $("list").replaceChildren(el("div", { class: "note" }, t("failed"))); document.body.classList.add("list"); return; }
+  // Where the visitor is, if they allow it: for distances and for opening the map near them.
+  navigator.geolocation?.getCurrentPosition(pos => {
+    S.me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    if (map && km({ lat: TEL_AVIV.lat, lng: TEL_AVIV.lng }, S.me) < 25) { map.panTo(S.me); map.setZoom(14.5); }
+    refresh();
+  }, () => {}, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
+  try { await initMap(); } catch { $("map").replaceChildren(el("div", { class: "note" }, t("nomap"))); }
+  route();
+  if (map) { drawPins(); renderStrip(false); }
+})();
+</script>
+</body>
+</html>
