@@ -51,6 +51,11 @@
     background: var(--surface); font-weight: 600;
   }
   .icon-btn[aria-pressed="true"] { background: var(--herb); color: var(--on-herb); border-color: var(--herb); }
+  .app-link {
+    display: flex; align-items: center; justify-content: center; gap: 8px; height: 38px; border-radius: 19px;
+    background: var(--herb); color: var(--on-herb); font-weight: 700; font-size: 13.5px; text-decoration: none;
+  }
+  .app-link[hidden] { display: none; }
   .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
   .chips::-webkit-scrollbar { display: none; }
   .chip {
@@ -64,18 +69,20 @@
   main { position: relative; min-height: 0; }
   #map { position: absolute; inset: 0; }
   .strip {
-    position: absolute; inset-inline: 0; bottom: 0; display: flex; gap: 12px; padding: 12px 14px 16px;
+    position: absolute; inset-inline: 0; bottom: 0; display: flex; gap: 12px; padding: 22px 14px 18px;   /* room for the chosen card to lift */
     overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; z-index: 2;
   }
   .strip::-webkit-scrollbar { display: none; }
   .card {
-    flex: none; inline-size: min(300px, 82vw); scroll-snap-align: start; display: flex; gap: 12px; padding: 10px;
+    flex: none; inline-size: min(300px, 82vw); scroll-snap-align: center; display: flex; gap: 12px; padding: 10px;
     background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); border: 2px solid transparent;
     text-align: start; animation: sweep .22s cubic-bezier(.2,.8,.2,1) both;
+    transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s;
   }
-  .card.sel { border-color: var(--herb); }
+  /* The chosen card pops: it lifts a little and grows slightly, with a deeper shadow. */
+  .card.sel { border-color: var(--herb); transform: translateY(-8px) scale(1.06); box-shadow: 0 14px 34px rgb(35 31 28 / .3); z-index: 1; }
   @keyframes sweep { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 40px)) scale(.96); } }
-  @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .card { animation: none; transition: none; } }
   .thumb {
     flex: none; inline-size: 92px; block-size: 92px; border-radius: 14px; object-fit: cover; background: var(--surface-2);
     display: grid; place-items: center; font-size: 34px; color: #fff;
@@ -151,6 +158,7 @@
     <button class="icon-btn" id="lang"></button>
     <button class="icon-btn" id="theme" aria-label="Dark mode">◐</button>
   </div>
+  <a class="app-link" id="app" href="mazleg.apk" download hidden></a>
   <div class="chips" id="chips"></div>
 </header>
 <main>
@@ -195,6 +203,7 @@ const T = {
   failed:   ["Could not load the places. Try again in a moment.", "לא הצלחנו לטעון את המקומות. נסו שוב בעוד רגע."],
   nomap:    ["The map could not be loaded. The list still works.", "לא ניתן לטעון את המפה. הרשימה עדיין עובדת."],
   close:    ["Close", "סגירה"], play: ["Play video", "ניגון הסרטון"],
+  app:      ["⬇ Get the Android app", "⬇ להורדת האפליקציה לאנדרואיד"],
 };
 
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
@@ -315,6 +324,7 @@ function renderChrome() {
   const list = document.body.classList.contains("list");
   $("view").textContent = list ? t("map") : t("list");
   $("theme").setAttribute("aria-pressed", S.dark);
+  $("app").textContent = t("app");
   const chips = $("chips");
   chips.replaceChildren();
   for (const [key, c] of Object.entries(CATEGORIES)) {
@@ -394,7 +404,7 @@ function renderStrip(animate = true) {
   stripKey = key;
   strip.style.setProperty("--dir", animate ? S.dir * (S.lang === "he" ? -1 : 1) : 0);
   strip.replaceChildren(...list.map(p => el("button", { class: "card" + (p.id === S.sel ? " sel" : ""), "data-id": p.id,
-      onclick: () => { S.sel = p.id; map?.panTo({ lat: p.lat, lng: p.lng }); location.hash = "#/place/" + p.id; } },
+      onclick: () => { S.sel = p.id; drawPins(); renderStrip(false); scrollToCard(p.id); map?.panTo({ lat: p.lat, lng: p.lng }); location.hash = "#/place/" + p.id; } },
     picture(p, "thumb"),
     el("div", {},
       el("h3", {}, nameOf(p)),
@@ -402,9 +412,10 @@ function renderStrip(animate = true) {
       el("div", { class: "dishes" }, dishes(p).slice(0, 2).join(" · ")),
       el("div", { class: "who" }, el("span", {}, whoLine(p)), cardFlag(p))))));
   const at = S.sel && strip.querySelector(`[data-id="${CSS.escape(S.sel)}"]`);
-  strip.scrollTo({ left: at ? at.offsetLeft - 14 : 0, behavior: "instant" });
+  if (at) at.scrollIntoView({ behavior: "instant", inline: "center", block: "nearest" });   // the chosen card, in the middle
+  else strip.scrollTo({ left: 0, behavior: "instant" });
 }
-const scrollToCard = id => $("strip").querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+const scrollToCard = id => $("strip").querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
 
 /* ---------- list ---------- */
 function renderList() {
@@ -495,6 +506,11 @@ addEventListener("hashchange", route);
 
 (async function start() {
   renderChrome();
+  // The link to the Android app shows only when the app file is actually on the site, and
+  // only to visitors on Android (it cannot be installed anywhere else).
+  if (/Android/i.test(navigator.userAgent || "")) {
+    fetch("mazleg.apk", { method: "HEAD" }).then(r => { if (r.ok) $("app").hidden = false; }).catch(() => {});
+  }
   $("list").replaceChildren(el("div", { class: "note" }, t("loading")));
   try {
     const all = await (await fetch(CFG.data || "places.json", { cache: "no-cache" })).json();
