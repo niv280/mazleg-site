@@ -344,7 +344,6 @@ function picture(p, cls, prefer) {
 }
 const flag = kind => kind === "sponsored" ? el("span", { class: "flag sp" }, t("sponsored"))
   : kind === "hosted" ? el("span", { class: "flag" }, t("hosted")) : null;
-const cardFlag = p => allPaid(p) ? flag(allPaid(p, "sponsored") ? "sponsored" : "hosted") : null;
 const whoLine = p => creators(p).length === 1 ? creators(p)[0] : t("creators", creators(p).length);
 
 /* ---------- chips, header ---------- */
@@ -461,7 +460,7 @@ function renderStrip(animate = true) {
       el("h3", {}, nameOf(p)),
       el("div", { class: "meta" }, [catOf(p).emoji + " " + catOf(p)[S.lang], S.me ? fmtKm(km(p, S.me)) : null].filter(Boolean).join(" · ")),
       el("div", { class: "dishes" }, dishes(p).slice(0, 2).join(" · ")),
-      el("div", { class: "who" }, el("span", {}, whoLine(p)), cardFlag(p))))));
+      el("div", { class: "who" }, el("span", {}, whoLine(p)))))));
   const at = S.sel && strip.querySelector(`[data-id="${CSS.escape(S.sel)}"]`);
   if (at) at.scrollIntoView({ behavior: "instant", inline: "center", block: "nearest" });   // the chosen card, in the middle
   else strip.scrollTo({ left: 0, behavior: "instant" });
@@ -482,7 +481,7 @@ function renderList() {
         el("div", { class: "muted" }, [addrOf(p), S.me ? fmtKm(km(p, S.me)) : null].filter(Boolean).join(" · ")),
         el("span", { class: "pill", style: `--c:${catOf(p).color}` }, catOf(p).emoji + " " + catOf(p)[S.lang]),
         el("div", { class: "muted" }, dishes(p).slice(0, 3).join(" · ")),
-        el("div", { class: "who muted" }, el("span", {}, whoLine(p)), " ", cardFlag(p))))))
+        el("div", { class: "who muted" }, el("span", {}, whoLine(p)))))))
       : el("div", { class: "note" }, t("none")));
 }
 
@@ -506,16 +505,16 @@ function openPlace(p) {
       dishes(p).length ? el("div", {}, el("b", {}, t("order")), el("div", { class: "tags", style: "margin-top:6px" }, ...dishes(p).map(d => el("span", { class: "tag" }, d)))) : null,
       el("b", {}, t("who") + (creators(p).length > 1 ? ` (${creators(p).length})` : "")),
       // One block per creator, holding all of that creator's videos of the place.
+      // A paid-suspicion flag belongs to one recommendation, so it sits on that video's row.
       ...Object.entries(p.sources.reduce((g, s, i) => ((g[s.author] ||= []).push({ s, i }), g), {})).map(([author, vids]) => {
-        const kinds = [...new Set(vids.map(v => v.s.paid || ""))], common = kinds.length === 1 ? kinds[0] : null;
         return el("div", { class: "src" + (vids.some(v => v.i === cur) ? " cur" : "") },
           el("div", { class: "src-head" },
             el("span", { class: "avatar" }, (author || "?").trim()[0]?.toUpperCase() || "?"),
-            el("b", {}, author), flag(common),
+            el("b", {}, author),
             vids.length > 1 ? el("span", { class: "muted" }, t("videos", vids.length)) : null),
           ...vids.map(({ s, i }) => el("button", { class: "vid" + (i === cur ? " on" : ""), onclick: () => { cur = i; draw(true); } },
             el("span", {}, "▶ " + [network(s.videoUrl), (s.published || "").slice(0, 10)].filter(Boolean).join(" · ")),
-            common === null ? flag(s.paid) : null)));
+            flag(s.paid))));
       }),
       el("div", { class: "actions" },
         el("a", { class: "btn", href: p.mapsUrl, target: "_blank", rel: "noopener" }, t("navigate")),
